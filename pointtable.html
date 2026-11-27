@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Point Table Maker</title>
+<style>
+:root{--bg:#0e1b2c;--card:#16283f;--line:#264261;--ink:#e8f1f8;--mute:#8fa8c0;--hi:#ffb21a;--hi-ink:#1a1200;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Arial Narrow",system-ui,sans-serif}
+header{padding:16px 16px 8px}
+h1{margin:0;font-size:28px}
+nav{display:flex;gap:6px;padding:8px 16px;position:sticky;top:0;background:var(--bg);z-index:2}
+nav button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--mute);font:inherit;font-weight:600;border-radius:8px}
+nav button.on{background:var(--hi);color:var(--hi-ink);border-color:var(--hi)}
+main{padding:8px 16px 40px;max-width:720px;margin:auto}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-size:14px}
+th:nth-child(2),td:nth-child(2){text-align:left;width:100%}
+td.rk{color:var(--mute);text-align:left}
+tr.top td{font-weight:700}tr.top td.tot{color:var(--hi)}
+td.tot{font-weight:700;font-size:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}
+.card h3{margin:0 0 8px;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;gap:8px;align-items:center;padding:4px 0}
+.row span{flex:1;overflow:hidden;text-overflow:ellipsis}
+input,textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit;width:100%}
+.row input{width:64px;text-align:center}
+label{display:block;margin:12px 0 4px;color:var(--mute);font-size:14px}
+.btn{padding:10px 14px;border:0;border-radius:8px;background:var(--hi);color:var(--hi-ink);font:inherit;font-weight:700}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.del{background:none;color:#ff8a80;padding:4px 8px}
+.bar{display:flex;gap:8px;margin:12px 0}.bar .btn{flex:1}
+.empty{color:var(--mute);padding:24px 0;text-align:center}
+.hd{color:var(--mute);font-size:13px;display:flex;gap:8px}.hd span{flex:1}.hd b{width:64px;text-align:center;font-weight:600}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><h1 id="ttl"></h1></header>
+<nav><button data-t="table">Table</button><button data-t="matches">Matches</button><button data-t="setup">Setup</button></nav>
+<main id="app"></main>
+<div id="toast"></div>
+<script>
+var KEY="pointtable-v1";
+var S={title:"My Tournament",teams:["Team 1","Team 2","Team 3","Team 4"],pts:[15,12,10,8,6,4,2,1],kp:1,matches:[]};
+var tab="table";
+try{var raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw));}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]});}
+function toast(m){var t=document.getElementById("toast");t.textContent=m;t.className="on";setTimeout(function(){t.className=""},1600);}
+
+function calc(){
+  var rows=S.teams.map(function(n,i){
+    var r={name:n,m:0,wins:0,pp:0,k:0};
+    S.matches.forEach(function(m){
+      var e=m.r[i];if(!e||(!e.pos&&!e.k))return;
+      r.m++;
+      if(e.pos==1)r.wins++;
+      r.pp+=e.pos>0?(S.pts[e.pos-1]||0):0;
+      r.k+=(+e.k||0);
+    });
+    r.kp=r.k*S.kp;r.tot=r.pp+r.kp;return r;
+  });
+  rows.sort(function(a,b){return b.tot-a.tot||b.wins-a.wins||b.k-a.k});
+  return rows;
+}
+
+function viewTable(){
+  var rows=calc();
+  if(!S.teams.length)return '<p class="empty">Add teams in Setup first.</p>';
+  var h='<div class="scroll"><table><tr><th>#</th><th>Team</th><th>M</th><th>Wins</th><th>Pos</th><th>Kills</th><th>Total</th></tr>';
+  rows.forEach(function(r,i){
+    h+='<tr class="'+(i<3&&r.tot>0?'top':'')+'"><td class="rk">'+(i+1)+'</td><td>'+esc(r.name)+'</td><td>'+r.m+'</td><td>'+r.wins+'</td><td>'+r.pp+'</td><td>'+r.k+'</td><td class="tot">'+r.tot+'</td></tr>';
+  });
+  h+='</table></div>';
+  if(!S.matches.length)h+='<p class="empty">No matches yet. Add results in Matches.</p>';
+  h+='<div class="bar"><button class="btn" onclick="share()">Share table</button><button class="btn alt" onclick="window.print()">Print</button></div>';
+  return h;
+}
+
+function viewMatches(){
+  var h='<div class="bar"><button class="btn" onclick="addMatch()">Add match</button></div>';
+  if(!S.matches.length)h+='<p class="empty">Add a match, then enter each team’s position and kills.</p>';
+  S.matches.forEach(function(m,mi){
+    h+='<div class="card"><h3>Match '+(mi+1)+'<button class="btn del" onclick="delMatch('+mi+')">Delete</button></h3><div class="hd"><span>Team</span><b>Pos</b><b>Kills</b></div>';
+    S.teams.forEach(function(t,ti){
+      var e=m.r[ti]||{};
+      h+='<div class="row"><span>'+esc(t)+'</span><input type="number" inputmode="numeric" min="0" value="'+(e.pos||"")+'" oninput="setV('+mi+','+ti+',\'pos\',this.value)"><input type="number" inputmode="numeric" min="0" value="'+(e.k||"")+'" oninput="setV('+mi+','+ti+',\'k\',this.value)"></div>';
+    });
+    h+='</div>';
+  });
+  return h;
+}
+
+function viewSetup(){
+  return '<label>Tournament name</label><input value="'+esc(S.title)+'" oninput="S.title=this.value;save();head()">'
+  +'<label>Teams (one per line)</label><textarea id="tm" rows="8">'+esc(S.teams.join("\n"))+'</textarea>'
+  +'<label>Points by position (1st, 2nd, 3rd… separated by commas)</label><input id="pp" value="'+S.pts.join(",")+'">'
+  +'<label>Points per kill</label><input id="kp" type="number" step="any" value="'+S.kp+'">'
+  +'<div class="bar"><button class="btn" onclick="saveSetup()">Save setup</button></div>'
+  +'<div class="bar"><button class="btn alt" onclick="resetAll()">Clear all matches</button></div>';
+}
+
+function saveSetup(){
+  S.teams=document.getElementById("tm").value.split("\n").map(function(s){return s.trim()}).filter(Boolean);
+  S.pts=document.getElementById("pp").value.split(",").map(function(s){return +s.trim()||0});
+  S.kp=+document.getElementById("kp").value||0;
+  save();toast("Setup saved");
+}
+function addMatch(){S.matches.push({r:{}});save();render();}
+function delMatch(i){if(confirm("Delete match "+(i+1)+"?")){S.matches.splice(i,1);save();render();}}
+function setV(mi,ti,f,v){var m=S.matches[mi];m.r[ti]=m.r[ti]||{};m.r[ti][f]=+v||0;save();}
+function resetAll(){if(confirm("Clear every match result?")){S.matches=[];save();toast("Cleared");}}
+
+function share(){
+  var rows=calc();
+  var t=S.title+"\n"+rows.map(function(r,i){return (i+1)+". "+r.name+" - "+r.tot+" pts ("+r.pp+" pos, "+r.k+" kills, "+r.wins+" wins)"}).join("\n");
+  if(navigator.share){navigator.share({text:t}).catch(function(){});}
+  else if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){toast("Copied to clipboard")},function(){toast("Copy failed")});}
+}
+
+function head(){document.getElementById("ttl").textContent=S.title||"Point Table";}
+function render(){
+  head();
+  document.querySelectorAll("nav button").forEach(function(b){b.className=b.dataset.t===tab?"on":""});
+  document.getElementById("app").innerHTML=tab==="table"?viewTable():tab==="matches"?viewMatches():viewSetup();
+}
+document.querySelector("nav").addEventListener("click",function(e){var t=e.target.dataset.t;if(t){tab=t;render();}});
+render();
+</script>
+</body>
+</html>
